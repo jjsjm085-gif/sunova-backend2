@@ -1,49 +1,61 @@
-// api/index.js
-
 const express = require('express');
 const bodyParser = require('body-parser');
-const app = express();
 
+const app = express();
+const PORT = 3000;
+
+// Temporary storage for verification codes
+const verificationCodes = {};
+
+// Middleware to parse JSON bodies
 app.use(bodyParser.json());
 
-// قاعدة بيانات مؤقتة
-const userVerificationCodes = {};
-const agencyData = {
-    // يمكنك إضافة بيانات الوكالة هنا
-    // مثال:
-    // 'user-id-123': { agencyCode: 'ABC456', password: 'xyz' },
-};
-
-// مسار لإنشاء رمز التحقق
+// API endpoint to generate a verification code
 app.post('/api/generate-code', (req, res) => {
-    const { userId } = req.body;
-    if (!userId) {
-        return res.status(400).send({ message: 'User ID is required.' });
-    }
-    const code = Math.floor(10000 + Math.random() * 90000);
-    userVerificationCodes[userId] = code;
-    console.log(`Code for user ${userId} is: ${code}.`);
-    res.status(200).send({ message: 'Code generated successfully.' });
+  const { userId } = req.body;
+
+  if (!userId) {
+    return res.status(400).json({ error: 'User ID is required.' });
+  }
+
+  // Generate a random 5-digit code
+  const code = Math.floor(10000 + Math.random() * 90000);
+
+  // Store the code with a 15-minute expiration time
+  verificationCodes[userId] = {
+    code,
+    expiresAt: Date.now() + 15 * 60 * 1000, // 15 minutes in milliseconds
+  };
+
+  console.log(`Code generated for user ${userId}: ${code}`); // Temporarily added for testing
+
+  res.status(200).json({ message: 'Code generated successfully.' });
 });
 
-// مسار للتحقق من الرمز
+// API endpoint to verify the code
 app.post('/api/verify-code', (req, res) => {
-    const { userId, code } = req.body;
-    if (!userId || !code) {
-        return res.status(400).send({ message: 'User ID and code are required.' });
-    }
-    if (userVerificationCodes[userId] && userVerificationCodes[userId] == code) {
-        delete userVerificationCodes[userId];
-        const userAgencyInfo = agencyData[userId];
-        if (userAgencyInfo) {
-             console.log(`User ${userId} successfully verified. Agency code: ${userAgencyInfo.agencyCode}, password: ${userAgencyInfo.password}`);
-        }
-        return res.status(200).send({ success: true, message: 'Verification successful.' });
-    } else {
-        return res.status(401).send({ success: false, message: 'Invalid code.' });
-    }
+  const { userId, code } = req.body;
+
+  if (!userId || !code) {
+    return res.status(400).json({ error: 'User ID and code are required.' });
+  }
+
+  const storedCodeData = verificationCodes[userId];
+
+  if (!storedCodeData || storedCodeData.code !== parseInt(code, 10)) {
+    return res.status(400).json({ error: 'Invalid code.' });
+  }
+
+  if (Date.now() > storedCodeData.expiresAt) {
+    return res.status(400).json({ error: 'Code has expired.' });
+  }
+
+  // If code is valid, delete it to prevent reuse
+  delete verificationCodes[userId];
+
+  res.status(200).json({ message: 'Code verified successfully.' });
 });
 
-// بدلاً من تشغيل الخادم، نقوم بتصدير التطبيق
-// هذا هو الفرق الرئيسي ليعمل على Vercel
-module.exports = app;
+app.listen(PORT, () => {
+  console.log(`Server is running on http://localhost:${PORT}`);
+});
